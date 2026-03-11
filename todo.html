@@ -22,18 +22,54 @@
 
   .app { width: 100%; max-width: 500px; }
 
-  .week-strip {
+  /* ── Month header ── */
+  .month-header {
     position: sticky;
     top: 0;
     background: #f4f4f0;
     z-index: 10;
-    padding: 24px 20px 16px;
+    padding: 24px 20px 0;
+  }
+
+  .month-nav {
     display: flex;
-    gap: 6px;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+
+  .month-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: #111;
+  }
+
+  .nav-btn {
+    background: none;
+    border: 1px solid #ddddd8;
+    cursor: pointer;
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    color: #111;
+    transition: all 0.12s;
+  }
+  .nav-btn:hover { background: #111; color: #f4f4f0; border-color: #111; }
+
+  /* ── Day strip ── */
+  .day-strip {
+    display: flex;
+    gap: 5px;
     overflow-x: auto;
     scrollbar-width: none;
+    padding-bottom: 14px;
   }
-  .week-strip::-webkit-scrollbar { display: none; }
+  .day-strip::-webkit-scrollbar { display: none; }
 
   .day-chip {
     flex-shrink: 0;
@@ -41,34 +77,34 @@
     flex-direction: column;
     align-items: center;
     gap: 4px;
-    padding: 8px 10px;
+    padding: 7px 8px;
     border: 1px solid #ddddd8;
     background: none;
     cursor: pointer;
     transition: all 0.15s;
-    min-width: 52px;
+    min-width: 44px;
   }
 
   .day-chip .dow {
     font-family: 'DM Mono', monospace;
-    font-size: 9px;
-    letter-spacing: 0.12em;
+    font-size: 8px;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
     color: #aaa;
   }
 
   .day-chip .num {
-    font-size: 18px;
+    font-size: 16px;
     font-weight: 400;
     line-height: 1;
     color: #111;
   }
 
   .day-chip .dot {
-    width: 4px;
-    height: 4px;
+    width: 3px;
+    height: 3px;
     border-radius: 50%;
-    background: #ccc;
+    background: #bbb;
     opacity: 0;
   }
 
@@ -78,7 +114,7 @@
     background: #111;
     border-color: #111;
   }
-  .day-chip.active .dow { color: #888; }
+  .day-chip.active .dow { color: #777; }
   .day-chip.active .num { color: #f4f4f0; }
   .day-chip.active .dot { background: #f4f4f0; opacity: 1; }
 
@@ -87,6 +123,7 @@
     text-underline-offset: 3px;
   }
 
+  /* ── Date heading ── */
   .date-heading {
     padding: 8px 20px 24px;
   }
@@ -99,6 +136,7 @@
     color: #aaa;
   }
 
+  /* ── Todo list ── */
   .todo-list {
     list-style: none;
     padding: 0 20px;
@@ -134,7 +172,6 @@
   }
 
   .todo-item.done .checkbox { background: #111; }
-
   .checkbox svg { display: none; width: 8px; height: 8px; }
   .todo-item.done .checkbox svg { display: block; }
 
@@ -164,6 +201,7 @@
   }
   .del-btn:hover { color: #111; }
 
+  /* ── Add row ── */
   .add-row {
     display: flex;
     align-items: center;
@@ -194,7 +232,6 @@
     background: none;
     cursor: pointer;
     font-size: 16px;
-    line-height: 1;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -207,60 +244,97 @@
 </head>
 <body>
 <div class="app">
-  <div class="week-strip" id="weekStrip"></div>
+
+  <div class="month-header">
+    <div class="month-nav">
+      <button class="nav-btn" onclick="changeMonth(-1)">&#8592;</button>
+      <span class="month-label" id="monthLabel"></span>
+      <button class="nav-btn" onclick="changeMonth(1)">&#8594;</button>
+    </div>
+    <div class="day-strip" id="dayStrip"></div>
+  </div>
+
   <div class="date-heading">
     <div class="full-date" id="fullDate"></div>
   </div>
+
   <ul class="todo-list" id="todoList"></ul>
+
   <div class="add-row">
     <input type="text" id="todoInput" placeholder="할 일 추가..." maxlength="120" />
     <button class="add-btn" onclick="addTodo()">+</button>
   </div>
+
 </div>
 
 <script>
   const DOW = ['일','월','화','수','목','금','토'];
   let data = JSON.parse(localStorage.getItem('todo_cal') || '{}');
-  let selectedKey = toKey(new Date());
 
-  function toKey(d) {
-    return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+  const today = new Date();
+  let viewYear  = today.getFullYear();
+  let viewMonth = today.getMonth(); // 0-indexed
+
+  function toKey(y, m, d) {
+    return y + '-' + String(m+1).padStart(2,'0') + '-' + String(d).padStart(2,'0');
   }
+
+  const todayKey = toKey(today.getFullYear(), today.getMonth(), today.getDate());
+  let selectedKey = todayKey;
 
   function save() { localStorage.setItem('todo_cal', JSON.stringify(data)); }
 
-  function getWeekDates() {
-    const today = new Date(); today.setHours(0,0,0,0);
-    const days = [];
-    for (let i = -2; i <= 11; i++) {
-      const d = new Date(today); d.setDate(today.getDate() + i); days.push(d);
+  function daysInMonth(y, m) { return new Date(y, m+1, 0).getDate(); }
+
+  function changeMonth(dir) {
+    viewMonth += dir;
+    if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+    if (viewMonth < 0)  { viewMonth = 11; viewYear--; }
+    // if selected day not in this month, jump to 1st
+    const p = selectedKey.split('-').map(Number);
+    if (p[0] !== viewYear || p[1]-1 !== viewMonth) {
+      selectedKey = toKey(viewYear, viewMonth, 1);
     }
-    return days;
+    render();
+    setTimeout(function() {
+      const a = document.querySelector('.day-chip.active');
+      if (a) a.scrollIntoView({ behavior:'smooth', inline:'center', block:'nearest' });
+    }, 50);
   }
 
   function renderStrip() {
-    const strip = document.getElementById('weekStrip');
-    const todayKey = toKey(new Date());
-    strip.innerHTML = getWeekDates().map(d => {
-      const key = toKey(d);
-      return '<button class="day-chip' +
-        (key === selectedKey ? ' active' : '') +
-        (key === todayKey ? ' today' : '') +
-        ((data[key]||[]).length > 0 ? ' has-todos' : '') +
+    const strip = document.getElementById('dayStrip');
+    const total = daysInMonth(viewYear, viewMonth);
+    let html = '';
+    for (let d = 1; d <= total; d++) {
+      const key = toKey(viewYear, viewMonth, d);
+      const date = new Date(viewYear, viewMonth, d);
+      const isActive = key === selectedKey;
+      const isToday  = key === todayKey;
+      const hasTodos = (data[key] || []).length > 0;
+      html += '<button class="day-chip' +
+        (isActive  ? ' active'    : '') +
+        (isToday   ? ' today'     : '') +
+        (hasTodos  ? ' has-todos' : '') +
         '" onclick="selectDay(\'' + key + '\')">' +
-        '<span class="dow">' + DOW[d.getDay()] + '</span>' +
-        '<span class="num">' + d.getDate() + '</span>' +
-        '<span class="dot"></span></button>';
-    }).join('');
-    const active = strip.querySelector('.active');
-    if (active) active.scrollIntoView({ behavior:'smooth', inline:'center', block:'nearest' });
+        '<span class="dow">' + DOW[date.getDay()] + '</span>' +
+        '<span class="num">' + d + '</span>' +
+        '<span class="dot"></span>' +
+        '</button>';
+    }
+    strip.innerHTML = html;
+
+    // month label
+    document.getElementById('monthLabel').textContent =
+      viewYear + ' . ' + String(viewMonth+1).padStart(2,'0');
   }
 
   function renderDate() {
     const p = selectedKey.split('-').map(Number);
     const date = new Date(p[0], p[1]-1, p[2]);
     document.getElementById('fullDate').textContent =
-      p[0] + '. ' + String(p[1]).padStart(2,'0') + '. ' + String(p[2]).padStart(2,'0') + '  ' + DOW[date.getDay()] + '요일';
+      p[0] + '. ' + String(p[1]).padStart(2,'0') + '. ' + String(p[2]).padStart(2,'0') +
+      '  ' + DOW[date.getDay()] + '요일';
   }
 
   function renderList() {
@@ -318,7 +392,12 @@
     if (e.key === 'Enter') addTodo();
   });
 
+  // init: show current month, scroll to today
   render();
+  setTimeout(function() {
+    const a = document.querySelector('.day-chip.active');
+    if (a) a.scrollIntoView({ behavior:'smooth', inline:'center', block:'nearest' });
+  }, 100);
 </script>
 </body>
 </html>
