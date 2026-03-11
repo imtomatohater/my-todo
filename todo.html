@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>할 일</title>
+<link rel="manifest" href="manifest.json">
+<script>if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #f4f4f0;
+    color: #111;
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 0 0 80px;
+  }
+
+  .app { width: 100%; max-width: 500px; }
+
+  .week-strip {
+    position: sticky;
+    top: 0;
+    background: #f4f4f0;
+    z-index: 10;
+    padding: 24px 20px 16px;
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .week-strip::-webkit-scrollbar { display: none; }
+
+  .day-chip {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 10px;
+    border: 1px solid #ddddd8;
+    background: none;
+    cursor: pointer;
+    transition: all 0.15s;
+    min-width: 52px;
+  }
+
+  .day-chip .dow {
+    font-family: 'DM Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #aaa;
+  }
+
+  .day-chip .num {
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 1;
+    color: #111;
+  }
+
+  .day-chip .dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #ccc;
+    opacity: 0;
+  }
+
+  .day-chip.has-todos .dot { opacity: 1; }
+
+  .day-chip.active {
+    background: #111;
+    border-color: #111;
+  }
+  .day-chip.active .dow { color: #888; }
+  .day-chip.active .num { color: #f4f4f0; }
+  .day-chip.active .dot { background: #f4f4f0; opacity: 1; }
+
+  .day-chip.today:not(.active) .num {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .date-heading {
+    padding: 8px 20px 24px;
+  }
+
+  .date-heading .full-date {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #aaa;
+  }
+
+  .todo-list {
+    list-style: none;
+    padding: 0 20px;
+  }
+
+  .todo-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 11px 0;
+    border-bottom: 1px solid #e8e8e4;
+    animation: slideIn 0.18s ease;
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(-4px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .todo-item.done { opacity: 0.3; }
+
+  .checkbox {
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid #111;
+    flex-shrink: 0;
+    margin-top: 2px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.12s;
+  }
+
+  .todo-item.done .checkbox { background: #111; }
+
+  .checkbox svg { display: none; width: 8px; height: 8px; }
+  .todo-item.done .checkbox svg { display: block; }
+
+  .todo-text {
+    flex: 1;
+    font-size: 14px;
+    font-weight: 300;
+    line-height: 1.5;
+    cursor: pointer;
+  }
+
+  .todo-item.done .todo-text {
+    text-decoration: line-through;
+    text-decoration-color: #999;
+  }
+
+  .del-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: #ccc;
+    font-size: 14px;
+    padding: 0 2px;
+    line-height: 1;
+    margin-top: 2px;
+    transition: color 0.12s;
+  }
+  .del-btn:hover { color: #111; }
+
+  .add-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 20px;
+    margin-top: 2px;
+  }
+
+  .add-row input {
+    flex: 1;
+    background: none;
+    border: none;
+    border-bottom: 1px solid #ddddd8;
+    outline: none;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 300;
+    color: #111;
+    padding: 4px 0;
+  }
+
+  .add-row input::placeholder { color: #ccc; }
+
+  .add-btn {
+    width: 24px;
+    height: 24px;
+    border: 1.5px solid #111;
+    background: none;
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #111;
+    flex-shrink: 0;
+    transition: all 0.12s;
+  }
+  .add-btn:hover { background: #111; color: #f4f4f0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="week-strip" id="weekStrip"></div>
+  <div class="date-heading">
+    <div class="full-date" id="fullDate"></div>
+  </div>
+  <ul class="todo-list" id="todoList"></ul>
+  <div class="add-row">
+    <input type="text" id="todoInput" placeholder="할 일 추가..." maxlength="120" />
+    <button class="add-btn" onclick="addTodo()">+</button>
+  </div>
+</div>
+
+<script>
+  const DOW = ['일','월','화','수','목','금','토'];
+  let data = JSON.parse(localStorage.getItem('todo_cal') || '{}');
+  let selectedKey = toKey(new Date());
+
+  function toKey(d) {
+    return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+  }
+
+  function save() { localStorage.setItem('todo_cal', JSON.stringify(data)); }
+
+  function getWeekDates() {
+    const today = new Date(); today.setHours(0,0,0,0);
+    const days = [];
+    for (let i = -2; i <= 11; i++) {
+      const d = new Date(today); d.setDate(today.getDate() + i); days.push(d);
+    }
+    return days;
+  }
+
+  function renderStrip() {
+    const strip = document.getElementById('weekStrip');
+    const todayKey = toKey(new Date());
+    strip.innerHTML = getWeekDates().map(d => {
+      const key = toKey(d);
+      return '<button class="day-chip' +
+        (key === selectedKey ? ' active' : '') +
+        (key === todayKey ? ' today' : '') +
+        ((data[key]||[]).length > 0 ? ' has-todos' : '') +
+        '" onclick="selectDay(\'' + key + '\')">' +
+        '<span class="dow">' + DOW[d.getDay()] + '</span>' +
+        '<span class="num">' + d.getDate() + '</span>' +
+        '<span class="dot"></span></button>';
+    }).join('');
+    const active = strip.querySelector('.active');
+    if (active) active.scrollIntoView({ behavior:'smooth', inline:'center', block:'nearest' });
+  }
+
+  function renderDate() {
+    const p = selectedKey.split('-').map(Number);
+    const date = new Date(p[0], p[1]-1, p[2]);
+    document.getElementById('fullDate').textContent =
+      p[0] + '. ' + String(p[1]).padStart(2,'0') + '. ' + String(p[2]).padStart(2,'0') + '  ' + DOW[date.getDay()] + '요일';
+  }
+
+  function renderList() {
+    const list = document.getElementById('todoList');
+    const todos = data[selectedKey] || [];
+    list.innerHTML = todos.map(function(t, i) {
+      return '<li class="todo-item ' + (t.done ? 'done' : '') + '">' +
+        '<div class="checkbox" onclick="toggle(' + i + ')">' +
+        '<svg viewBox="0 0 8 8" fill="none" stroke="#f4f4f0" stroke-width="1.5">' +
+        '<polyline points="1,4 3,6.5 7,1.5"/></svg></div>' +
+        '<span class="todo-text" onclick="toggle(' + i + ')">' + escHtml(t.text) + '</span>' +
+        '<button class="del-btn" onclick="remove(' + i + ')">×</button></li>';
+    }).join('');
+  }
+
+  function render() { renderStrip(); renderDate(); renderList(); }
+
+  function selectDay(key) {
+    selectedKey = key;
+    document.getElementById('todoInput').value = '';
+    render();
+    setTimeout(function() {
+      const a = document.querySelector('.day-chip.active');
+      if (a) a.scrollIntoView({ behavior:'smooth', inline:'center', block:'nearest' });
+    }, 50);
+  }
+
+  function addTodo() {
+    const input = document.getElementById('todoInput');
+    const text = input.value.trim();
+    if (!text) return;
+    if (!data[selectedKey]) data[selectedKey] = [];
+    data[selectedKey].push({ text: text, done: false });
+    input.value = '';
+    save(); render();
+  }
+
+  function toggle(i) {
+    if (!data[selectedKey]) return;
+    data[selectedKey][i].done = !data[selectedKey][i].done;
+    save(); render();
+  }
+
+  function remove(i) {
+    if (!data[selectedKey]) return;
+    data[selectedKey].splice(i, 1);
+    save(); render();
+  }
+
+  function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  document.getElementById('todoInput').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') addTodo();
+  });
+
+  render();
+</script>
+</body>
+</html>
